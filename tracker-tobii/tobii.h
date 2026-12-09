@@ -14,8 +14,12 @@
 #include <tobii/tobii_streams.h>
 
 #include <QMutex>
+#include <QThread>
+#include <memory>
 
-class tobii_tracker : public ITracker
+class QMessageBox;
+
+class tobii_tracker : private QThread, public ITracker
 {
 public:
     tobii_tracker();
@@ -24,8 +28,12 @@ public:
     void data(double* data) override;
 
 private:
-    tobii_api_t* api = nullptr;
-    tobii_device_t* device = nullptr;
+    void run() override;
+
+    struct session;
+    std::unique_ptr<session> pending;
+    std::unique_ptr<session> active;
+    std::unique_ptr<QMessageBox> startup_error;
 
     tobii_head_pose_t latest_head_pose{
         .timestamp_us = 0LL,
@@ -46,10 +54,15 @@ class tobii_dialog : public ITrackerDialog
 
 public:
     tobii_dialog();
+    void register_tracker(ITracker*) override;
+    void unregister_tracker() override;
 
-private slots:
-    void doOK();
-    void doCancel();
+private:
+    bool tracking = false;
+    bool updating = false;
+
+    void update_controls();
+    void set_integrations(bool enabled);
 };
 
 class tobii_metadata : public Metadata
