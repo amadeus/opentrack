@@ -12,9 +12,9 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QLibrary>
+#include <QMessageBox>
 #include <QMutexLocker>
 #include <QProcess>
-#include <QThread>
 #include <type_traits>
 
 static constexpr double rad_to_deg = 180.0 * M_1_PI;
@@ -70,13 +70,26 @@ struct tobii_tracker::session
 
     static QString ensure_game_hub()
     {
+        auto* worker = QThread::currentThread();
+        if (worker->isInterruptionRequested())
+            return {};
+
         QProcess helper;
         helper.start(QCoreApplication::applicationDirPath() + "/opentrack-tobii-session.exe",
                      {"--ensure-running"});
-        if (!helper.waitForStarted(5000))
-            return "Could not start the opentrack Game Hub helper: " + helper.errorString();
-        if (!helper.waitForFinished(10000))
+        QElapsedTimer timer;
+        timer.start();
+        while (helper.state() != QProcess::NotRunning && !helper.waitForFinished(50))
+        {
+            if (!worker->isInterruptionRequested() && timer.elapsed() < 10000)
+                continue;
+            // Only the startup helper is ours. Game Hub runs detached.
+            helper.kill();
+            helper.waitForFinished();
             return "Timed out starting Game Hub.";
+        }
+        if (helper.error() == QProcess::FailedToStart)
+            return "Could not start the opentrack Game Hub helper: " + helper.errorString();
         if (helper.exitStatus() == QProcess::NormalExit && helper.exitCode() == 0)
             return {};
         const auto reply = QString::fromUtf8(helper.readAllStandardOutput()).trimmed();
@@ -140,6 +153,8 @@ struct tobii_tracker::session
         timer.start();
         for (;;)
         {
+            if (create_v7 && QThread::currentThread()->isInterruptionRequested())
+                return {};
             if (!url[0])
             {
                 result = enumerate(api, url_receiver, url);
@@ -163,7 +178,9 @@ struct tobii_tracker::session
                 device = connected;
                 break;
             }
-            if (!create_v7 || timer.elapsed() >= 20000)
+            const bool transient = result == TOBII_ERROR_CONNECTION_FAILED ||
+                                   result == TOBII_ERROR_TIMED_OUT || result == TOBII_ERROR_NOT_AVAILABLE;
+            if (!create_v7 || !transient || timer.elapsed() >= 20000)
                 break;
             QThread::msleep(200);
         }
@@ -182,6 +199,8 @@ tobii_tracker::tobii_tracker() = default;
 
 tobii_tracker::~tobii_tracker()
 {
+    requestInterruption();
+    wait();
     QMutexLocker lck(&mtx);
     active.reset();
 }
@@ -189,24 +208,50 @@ tobii_tracker::~tobii_tracker()
 module_status tobii_tracker::start_tracker(QFrame*)
 {
     QMutexLocker lck(&mtx);
-    if (active)
+    if (active || pending)
         return status_ok();
 
     auto candidate = std::make_unique<session>();
-    QString failure = candidate->start(latest_head_pose);
-    if (!failure.isEmpty())
+    const QString failure = candidate->start(latest_head_pose);
+    if (failure.isEmpty())
     {
-        if (!candidate->allow_tracker6_fallback)
-            return error(failure);
-        candidate = std::make_unique<session>();
-        if (!candidate->load_game_hub())
-            return error(failure);
-        failure = candidate->start(latest_head_pose);
-        if (!failure.isEmpty())
-            return error(failure);
+        active = std::move(candidate);
+        return status_ok();
     }
-    active = std::move(candidate);
+    if (!candidate->allow_tracker6_fallback)
+        return error(failure);
+
+    candidate = std::make_unique<session>();
+    if (!candidate->load_game_hub())
+        return error(failure);
+    pending = std::move(candidate);
+    start();
     return status_ok();
+}
+
+void tobii_tracker::run()
+{
+    // The pipeline can poll data() while Game Hub starts. Publish only a
+    // fully subscribed device, and never hold the pose lock while waiting.
+    const QString failure = pending->start(latest_head_pose);
+    if (isInterruptionRequested())
+        return;
+    if (failure.isEmpty())
+    {
+        QMutexLocker lck(&mtx);
+        active = std::move(pending);
+        return;
+    }
+
+    // The tracker owns the queued notification and the window. Stop drops
+    // both, including errors that arrive just as the user changes profiles.
+    QMetaObject::invokeMethod(this, [this, failure] {
+        pending.reset();
+        startup_error = std::make_unique<QMessageBox>(
+            QMessageBox::Critical, tr("Tobii Eye Tracker"), failure, QMessageBox::Ok);
+        startup_error->setInformativeText(tr("Click Stop, then Start to try again."));
+        startup_error->show();
+    }, Qt::QueuedConnection);
 }
 
 void tobii_tracker::data(double* data)
