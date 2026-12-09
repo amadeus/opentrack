@@ -54,8 +54,14 @@ class tobii_dialog : public ITrackerDialog
 
 public:
     tobii_dialog();
+    void register_tracker(ITracker*) override;
+    void unregister_tracker() override;
 
 private:
+    bool tracking = false;
+    bool updating = false;
+
+    void update_controls();
     void set_integrations(bool enabled);
 };
 
