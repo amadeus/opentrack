@@ -9,8 +9,8 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>278</width>
-    <height>58</height>
+    <width>440</width>
+    <height>240</height>
    </rect>
   </property>
   <property name="windowTitle">
@@ -28,16 +28,51 @@
   </property>
   <layout class="QVBoxLayout" name="verticalLayout">
    <item>
-    <widget class="QLabel" name="label">
-     <property name="sizePolicy">
-      <sizepolicy hsizetype="Minimum" vsizetype="Maximum">
-       <horstretch>0</horstretch>
-       <verstretch>0</verstretch>
-      </sizepolicy>
+    <widget class="QGroupBox" name="integrations">
+     <property name="title">
+      <string>Tobii Game Hub integrations</string>
      </property>
-     <property name="text">
-      <string>Please make sure the Tobii Experience application is running and tracking is active.</string>
-     </property>
+     <layout class="QVBoxLayout" name="hubLayout">
+      <item>
+       <widget class="QLabel" name="label">
+        <property name="text">
+         <string>Tobii Tracker 6 requires Tobii Game Hub to be running with all game and app integrations disabled. Click “Disable all apps” before you start tracking in opentrack.</string>
+        </property>
+        <property name="wordWrap"><bool>true</bool></property>
+       </widget>
+      </item>
+      <item>
+       <layout class="QHBoxLayout" name="actions">
+        <item>
+         <widget class="QPushButton" name="disableAll">
+          <property name="text"><string>Disable all apps</string></property>
+          <property name="autoDefault"><bool>false</bool></property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="enableAll">
+          <property name="text"><string>Enable all apps</string></property>
+          <property name="autoDefault"><bool>false</bool></property>
+         </widget>
+        </item>
+       </layout>
+      </item>
+      <item>
+       <widget class="QLabel" name="restartNotice">
+        <property name="text">
+         <string>Either button starts or restarts Game Hub, which can interrupt tracking. Your changes stay in effect after you stop tracking.</string>
+        </property>
+        <property name="wordWrap"><bool>true</bool></property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QLabel" name="status">
+        <property name="text"><string/></property>
+        <property name="wordWrap"><bool>true</bool></property>
+        <property name="textFormat"><enum>Qt::PlainText</enum></property>
+       </widget>
+      </item>
+     </layout>
     </widget>
    </item>
    <item>
@@ -59,9 +94,4 @@
   <include location="tobii.qrc"/>
  </resources>
  <connections/>
- <slots>
-  <slot>startEngineClicked()</slot>
-  <slot>stopEngineClicked()</slot>
-  <slot>cameraSettingsClicked()</slot>
- </slots>
 </ui>

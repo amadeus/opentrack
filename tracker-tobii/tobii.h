@@ -14,6 +14,7 @@
 #include <tobii/tobii_streams.h>
 
 #include <QMutex>
+#include <memory>
 
 class tobii_tracker : public ITracker
 {
@@ -24,8 +25,8 @@ public:
     void data(double* data) override;
 
 private:
-    tobii_api_t* api = nullptr;
-    tobii_device_t* device = nullptr;
+    struct session;
+    std::unique_ptr<session> active;
 
     tobii_head_pose_t latest_head_pose{
         .timestamp_us = 0LL,
@@ -47,9 +48,8 @@ class tobii_dialog : public ITrackerDialog
 public:
     tobii_dialog();
 
-private slots:
-    void doOK();
-    void doCancel();
+private:
+    void set_integrations(bool enabled);
 };
 
 class tobii_metadata : public Metadata
